@@ -2,95 +2,655 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <title>AI License Plate Recognition</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HỆ THỐNG NHẬN DIỆN BIỂN SỐ XE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: sans-serif; max-width: 900px; margin: 20px auto; text-align: center; background: #f4f4f9; }
-        .container { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        /* Khu vực hiển thị Media */
-        #displayContainer { margin: 20px 0; min-height: 200px; border: 2px dashed #ccc; display: flex; justify-content: center; align-items: center; background: #eee; }
-        img, video { max-width: 100%; max-height: 400px; display: none; border-radius: 5px; }
-        .result-box { margin-top: 20px; padding: 15px; border: 1px solid #ddd; border-radius: 5px; text-align: left; background: #fafafa; }
-        button { background: #007bff; color: white; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; }
-        button:hover { background: #0056b3; }
-        .loading { display: none; color: orange; font-weight: bold; margin: 10px; }
+        :root {
+            --bg: #080c10;
+            --surface: #0d1117;
+            --panel: #111820;
+            --border: #1e3a4a;
+            --accent: #00e5ff;
+            --accent2: #ff6d00;
+            --green: #00ff88;
+            --text: #c9d8e0;
+            --text-dim: #4a6570;
+            --font-mono: 'Share Tech Mono', monospace;
+            --font-display: 'Bebas Neue', sans-serif;
+            --font-ui: 'Rajdhani', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-ui);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ── SCANLINE OVERLAY ── */
+        body::before {
+            content: '';
+            position: fixed; inset: 0;
+            background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,255,0.015) 2px, rgba(0,229,255,0.015) 4px);
+            pointer-events: none; z-index: 9999;
+        }
+
+        /* ── HEADER ── */
+        header {
+            background: linear-gradient(180deg, #0a1520 0%, var(--surface) 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 18px 40px;
+            display: flex; align-items: center; gap: 20px;
+            position: relative;
+        }
+        header::after {
+            content: '';
+            position: absolute; bottom: -2px; left: 0; right: 0; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--accent), transparent);
+        }
+        .logo-icon {
+            width: 46px; height: 46px;
+            border: 2px solid var(--accent);
+            border-radius: 6px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 22px;
+            box-shadow: 0 0 16px rgba(0,229,255,0.3);
+        }
+        .header-text h1 {
+            font-family: var(--font-display);
+            font-size: 26px; letter-spacing: 4px;
+            color: var(--accent);
+            text-shadow: 0 0 20px rgba(0,229,255,0.5);
+        }
+        .header-text p {
+            font-family: var(--font-mono);
+            font-size: 11px; color: var(--text-dim);
+            letter-spacing: 2px;
+        }
+        .status-badge {
+            margin-left: auto;
+            display: flex; align-items: center; gap: 8px;
+            font-family: var(--font-mono); font-size: 12px;
+            color: var(--green);
+            border: 1px solid rgba(0,255,136,0.3);
+            padding: 6px 14px; border-radius: 4px;
+            background: rgba(0,255,136,0.05);
+        }
+        .status-dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+        /* ── MAIN LAYOUT ── */
+        .main { display: grid; grid-template-columns: 380px 1fr; gap: 0; min-height: calc(100vh - 83px); }
+
+        /* ── LEFT PANEL ── */
+        .left-panel {
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            padding: 28px 24px;
+            display: flex; flex-direction: column; gap: 20px;
+        }
+
+        .section-label {
+            font-family: var(--font-mono);
+            font-size: 11px; letter-spacing: 3px;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            margin-bottom: 10px;
+        }
+
+        /* Upload Zone */
+        .upload-zone {
+            border: 2px dashed var(--border);
+            border-radius: 8px;
+            padding: 28px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            position: relative; overflow: hidden;
+            background: rgba(0,229,255,0.02);
+        }
+        .upload-zone:hover, .upload-zone.drag-over {
+            border-color: var(--accent);
+            background: rgba(0,229,255,0.06);
+            box-shadow: 0 0 20px rgba(0,229,255,0.1) inset;
+        }
+        .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .upload-icon { font-size: 36px; margin-bottom: 10px; }
+        .upload-zone h3 {
+            font-family: var(--font-display);
+            font-size: 18px; letter-spacing: 2px;
+            color: var(--accent); margin-bottom: 4px;
+        }
+        .upload-zone p { font-size: 13px; color: var(--text-dim); }
+
+        /* Preview */
+        #previewWrap {
+            border-radius: 8px; overflow: hidden;
+            border: 1px solid var(--border);
+            background: #000;
+            min-height: 200px;
+            display: flex; align-items: center; justify-content: center;
+            position: relative;
+        }
+        #previewWrap img, #previewWrap video {
+            max-width: 100%; max-height: 260px;
+            display: none; border-radius: 6px;
+        }
+        .preview-placeholder {
+            color: var(--text-dim); font-family: var(--font-mono);
+            font-size: 12px; text-align: center; padding: 20px;
+        }
+
+        /* File info */
+        #fileInfo {
+            display: none;
+            background: rgba(0,229,255,0.05);
+            border: 1px solid var(--border);
+            border-radius: 6px; padding: 12px 16px;
+            font-family: var(--font-mono); font-size: 12px;
+        }
+        #fileInfo .fi-name { color: var(--accent); word-break: break-all; }
+        #fileInfo .fi-meta { color: var(--text-dim); margin-top: 4px; }
+
+        /* Gate selector */
+        .gate-row { display: flex; gap: 10px; }
+        .gate-btn {
+            flex: 1; padding: 10px;
+            border: 1px solid var(--border);
+            background: transparent;
+            color: var(--text-dim);
+            font-family: var(--font-ui); font-size: 14px; font-weight: 600;
+            letter-spacing: 1px;
+            border-radius: 6px; cursor: pointer;
+            transition: all 0.25s;
+        }
+        .gate-btn.active {
+            border-color: var(--accent);
+            background: rgba(0,229,255,0.08);
+            color: var(--accent);
+        }
+
+        /* Run button */
+        #runBtn {
+            width: 100%; padding: 15px;
+            background: linear-gradient(135deg, #004d66, #006680);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            font-family: var(--font-display);
+            font-size: 20px; letter-spacing: 4px;
+            border-radius: 8px; cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 20px rgba(0,229,255,0.1);
+            position: relative; overflow: hidden;
+        }
+        #runBtn:hover:not(:disabled) {
+            background: linear-gradient(135deg, #006680, #00899a);
+            box-shadow: 0 0 30px rgba(0,229,255,0.25);
+            transform: translateY(-1px);
+        }
+        #runBtn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        #runBtn::after {
+            content: '';
+            position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.08), transparent);
+            transition: left 0.5s;
+        }
+        #runBtn:hover:not(:disabled)::after { left: 100%; }
+
+        /* Progress */
+        #progressWrap { display: none; }
+        .progress-bar-bg {
+            height: 4px; background: var(--border); border-radius: 2px; overflow: hidden;
+        }
+        .progress-bar-fill {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, var(--accent), var(--green));
+            border-radius: 2px;
+            transition: width 0.3s;
+            box-shadow: 0 0 8px var(--accent);
+        }
+        .progress-text {
+            font-family: var(--font-mono); font-size: 11px;
+            color: var(--accent); margin-top: 6px; text-align: center;
+        }
+
+        /* ── RIGHT PANEL ── */
+        .right-panel {
+            padding: 28px 32px;
+            display: flex; flex-direction: column; gap: 24px;
+            background: var(--surface);
+            overflow-y: auto;
+        }
+
+        .panel-header {
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .panel-title {
+            font-family: var(--font-display);
+            font-size: 22px; letter-spacing: 3px;
+            color: var(--text);
+        }
+        #clearBtn {
+            background: transparent;
+            border: 1px solid rgba(255,109,0,0.4);
+            color: var(--accent2); padding: 6px 14px;
+            font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px;
+            border-radius: 4px; cursor: pointer;
+            transition: all 0.2s; display: none;
+        }
+        #clearBtn:hover { background: rgba(255,109,0,0.1); }
+
+        /* Empty state */
+        #emptyState {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            padding: 80px 20px; text-align: center;
+            color: var(--text-dim);
+        }
+        .empty-icon { font-size: 60px; margin-bottom: 16px; opacity: 0.3; }
+        #emptyState p { font-family: var(--font-mono); font-size: 13px; letter-spacing: 2px; }
+
+        /* Result cards */
+        #resultsGrid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+            gap: 20px;
+        }
+
+        .result-card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px; overflow: hidden;
+            animation: slideIn 0.4s ease forwards;
+            opacity: 0; transform: translateY(16px);
+        }
+        @keyframes slideIn {
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card-img-wrap {
+            position: relative; background: #000;
+            aspect-ratio: 16/9;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .card-img-wrap img {
+            width: 100%; height: 100%; object-fit: cover;
+        }
+        .card-rank {
+            position: absolute; top: 10px; left: 10px;
+            background: rgba(0,0,0,0.8);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            font-family: var(--font-mono); font-size: 11px;
+            padding: 3px 8px; border-radius: 3px;
+        }
+
+        .card-body { padding: 16px 18px; }
+
+        .plate-number {
+            font-family: var(--font-display);
+            font-size: 38px; letter-spacing: 6px;
+            color: var(--accent);
+            text-shadow: 0 0 20px rgba(0,229,255,0.4);
+            line-height: 1;
+            margin-bottom: 12px;
+        }
+
+        .card-meta {
+            display: flex; gap: 12px; flex-wrap: wrap;
+        }
+        .meta-item {
+            flex: 1;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--border);
+            border-radius: 6px; padding: 8px 12px;
+        }
+        .meta-label {
+            font-family: var(--font-mono); font-size: 10px;
+            color: var(--text-dim); letter-spacing: 2px;
+            display: block; margin-bottom: 4px;
+        }
+        .meta-value {
+            font-family: var(--font-mono); font-size: 14px;
+            color: var(--text); font-weight: 600;
+        }
+        .meta-value.high { color: var(--green); }
+        .meta-value.mid { color: #ffcc00; }
+        .meta-value.low { color: var(--accent2); }
+
+        .conf-bar {
+            height: 3px; background: var(--border);
+            border-radius: 2px; margin-top: 6px; overflow: hidden;
+        }
+        .conf-fill {
+            height: 100%; border-radius: 2px;
+            background: linear-gradient(90deg, var(--accent), var(--green));
+        }
+
+        /* Toast */
+        #toast {
+            position: fixed; bottom: 30px; right: 30px;
+            background: var(--panel); border: 1px solid var(--accent);
+            color: var(--accent);
+            font-family: var(--font-mono); font-size: 13px;
+            padding: 12px 20px; border-radius: 6px;
+            box-shadow: 0 0 20px rgba(0,229,255,0.2);
+            transform: translateY(80px); opacity: 0;
+            transition: all 0.3s; z-index: 1000;
+        }
+        #toast.show { transform: translateY(0); opacity: 1; }
+
+        /* Summary bar */
+        #summaryBar {
+            display: none;
+            background: rgba(0,229,255,0.04);
+            border: 1px solid var(--border);
+            border-radius: 8px; padding: 14px 20px;
+            display: none; gap: 30px;
+            font-family: var(--font-mono); font-size: 12px;
+        }
+        .sum-item span:first-child { color: var(--text-dim); }
+        .sum-item span:last-child { color: var(--accent); font-size: 16px; font-weight: bold; margin-left: 8px; }
+
+        @media (max-width: 900px) {
+            .main { grid-template-columns: 1fr; }
+            .left-panel { border-right: none; border-bottom: 1px solid var(--border); }
+        }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h2>Hệ thống Nhận diện Biển số xe</h2>
-        <p>Chọn Ảnh hoặc Video để nhận diện</p>
-        
-        <input type="file" id="fileInput" accept="image/*,video/*" onchange="previewMedia()">
-        <br><br>
 
-        <div id="displayContainer">
-            <p id="placeholder">Hình ảnh/Video sẽ hiển thị tại đây</p>
-            <img id="imgPreview">
-            <video id="videoPreview" controls></video>
+<header>
+    <div class="logo-icon">🚗</div>
+    <div class="header-text">
+        <h1>HỆ THỐNG NHẬN DIỆN BIỂN SỐ XE</h1>
+        <p>AUTOMATIC LICENSE PLATE RECOGNITION SYSTEM // AI-POWERED</p>
+    </div>
+    <div class="status-badge">
+        <div class="status-dot"></div>
+        <span>SERVER ONLINE</span>
+    </div>
+</header>
+
+<div class="main">
+
+    <!-- ── LEFT PANEL ── -->
+    <div class="left-panel">
+
+        <div>
+            <div class="section-label">// NGUỒN DỮ LIỆU</div>
+            <div class="upload-zone" id="uploadZone">
+                <input type="file" id="fileInput" accept="image/*,video/*">
+                <div class="upload-icon">📁</div>
+                <h3>CHỌN FILE</h3>
+                <p>Ảnh (JPG, PNG) hoặc Video (MP4, AVI, MOV)</p>
+                <p style="margin-top:6px; font-size:11px; color:var(--text-dim)">hoặc kéo thả vào đây</p>
+            </div>
         </div>
 
-        <button onclick="uploadFile()">Bắt đầu nhận diện</button>
-        <div id="loading">Đang xử lý AI...</div>
-
-        <div class="result-box">
-            <strong>Kết quả:</strong> <span id="plateText" style="color: blue; font-size: 20px;">Chưa có dữ liệu</span><br>
-            <strong>Độ tin cậy:</strong> <span id="confidenceText">0%</span>
+        <div id="fileInfo">
+            <div class="section-label">// THÔNG TIN FILE</div>
+            <div class="fi-name" id="fiName"></div>
+            <div class="fi-meta" id="fiMeta"></div>
         </div>
+
+        <div>
+            <div class="section-label">// XEM TRƯỚC</div>
+            <div id="previewWrap">
+                <div class="preview-placeholder">[ CHƯA CÓ FILE ]</div>
+                <img id="imgPreview">
+                <video id="videoPreview" controls></video>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-label">// CỔNG KIỂM SOÁT</div>
+            <div class="gate-row">
+                <button class="gate-btn active" id="gateEntry" onclick="setGate('entry')">⬆ CỬA VÀO</button>
+                <button class="gate-btn" id="gateExit" onclick="setGate('exit')">⬇ CỬA RA</button>
+            </div>
+        </div>
+
+        <div id="progressWrap">
+            <div class="section-label">// TIẾN TRÌNH XỬ LÝ</div>
+            <div class="progress-bar-bg">
+                <div class="progress-bar-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-text" id="progressText">ĐANG PHÂN TÍCH...</div>
+        </div>
+
+        <button id="runBtn" onclick="runRecognition()">▶ BẮT ĐẦU NHẬN DIỆN</button>
+
     </div>
 
-    <script>
-        // Hàm hiển thị trước khi nhấn nút
-        function previewMedia() {
-            const file = document.getElementById('fileInput').files[0];
-            const img = document.getElementById('imgPreview');
-            const video = document.getElementById('videoPreview');
-            const placeholder = document.getElementById('placeholder');
+    <!-- ── RIGHT PANEL ── -->
+    <div class="right-panel">
 
-            placeholder.style.display = 'none';
-            img.style.display = 'none';
-            video.style.display = 'none';
+        <div class="panel-header">
+            <div class="panel-title">KẾT QUẢ NHẬN DIỆN</div>
+            <button id="clearBtn" onclick="clearResults()">✕ XÓA TẤT CẢ</button>
+        </div>
 
-            if (file) {
-                const url = URL.createObjectURL(file);
-                if (file.type.startsWith('image/')) {
-                    img.src = url;
-                    img.style.display = 'block';
-                } else if (file.type.startsWith('video/')) {
-                    video.src = url;
-                    video.style.display = 'block';
-                }
-            }
+        <div id="summaryBar">
+            <div class="sum-item"><span>TỔNG BIỂN SỐ:</span><span id="sumTotal">0</span></div>
+            <div class="sum-item"><span>ĐỘ TIN CẬY TB:</span><span id="sumAvg">0%</span></div>
+            <div class="sum-item"><span>LOẠI FILE:</span><span id="sumType">—</span></div>
+            <div class="sum-item"><span>THỜI GIAN:</span><span id="sumTime">—</span></div>
+        </div>
+
+        <div id="emptyState">
+            <div class="empty-icon">🔍</div>
+            <p>CHƯA CÓ KẾT QUẢ</p>
+            <p style="margin-top:8px; font-size:11px;">CHỌN FILE VÀ NHẤN BẮT ĐẦU NHẬN DIỆN</p>
+        </div>
+
+        <div id="resultsGrid"></div>
+
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+    let selectedGate = 'entry';
+    let resultCount = 0;
+
+    // ── Gate ──
+    function setGate(g) {
+        selectedGate = g;
+        document.getElementById('gateEntry').classList.toggle('active', g === 'entry');
+        document.getElementById('gateExit').classList.toggle('active', g === 'exit');
+    }
+
+    // ── Preview ──
+    document.getElementById('fileInput').addEventListener('change', previewMedia);
+
+    // Drag & drop
+    const zone = document.getElementById('uploadZone');
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+    zone.addEventListener('drop', e => {
+        e.preventDefault(); zone.classList.remove('drag-over');
+        const files = e.dataTransfer.files;
+        if (files.length) {
+            document.getElementById('fileInput').files = files;
+            previewMedia();
+        }
+    });
+
+    function previewMedia() {
+        const file = document.getElementById('fileInput').files[0];
+        if (!file) return;
+
+        const img = document.getElementById('imgPreview');
+        const video = document.getElementById('videoPreview');
+        const placeholder = document.querySelector('.preview-placeholder');
+        const fileInfo = document.getElementById('fileInfo');
+
+        placeholder.style.display = 'none';
+        img.style.display = 'none';
+        video.style.display = 'none';
+
+        const url = URL.createObjectURL(file);
+        if (file.type.startsWith('image/')) {
+            img.src = url; img.style.display = 'block';
+        } else {
+            video.src = url; video.style.display = 'block';
         }
 
-        async function uploadFile() {
-            const fileInput = document.getElementById('fileInput');
-            if (!fileInput.files[0]) { alert("Hãy chọn file trước!"); return; }
+        // File info
+        fileInfo.style.display = 'block';
+        document.getElementById('fiName').textContent = file.name.toUpperCase();
+        const sizeMB = (file.size / 1024 / 1024).toFixed(2);
+        const type = file.type.startsWith('image/') ? 'ẢNH' : 'VIDEO';
+        document.getElementById('fiMeta').textContent = `${type} · ${sizeMB} MB`;
+    }
 
-            document.getElementById('loading').style.display = 'block';
-            const formData = new FormData();
-            formData.append('file', fileInput.files[0]);
+    // ── Recognition ──
+    async function runRecognition() {
+        const fileInput = document.getElementById('fileInput');
+        if (!fileInput.files[0]) { showToast('⚠ HÃY CHỌN FILE TRƯỚC!'); return; }
 
-            try {
-                const response = await fetch('http://127.0.0.1:5000/api/recognize', {
-                    method: 'POST',
-                    body: formData
-                });
-                const data = await response.json();
-                document.getElementById('loading').style.display = 'none';
+        const btn = document.getElementById('runBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ ĐANG XỬ LÝ...';
 
-                if (data.success) {
-                    document.getElementById('plateText').innerText = data.license_plate;
-                    // Chỉnh lại hiển thị % cho đẹp
-                    let conf = data.confidence > 1 ? data.confidence / 100 : data.confidence;
-                    document.getElementById('confidenceText').innerText = (conf * 100).toFixed(2) + "%";
-                } else {
-                    alert("Lỗi: " + data.error);
-                }
-            } catch (error) {
-                alert("Không kết nối được Server Flask!");
-                document.getElementById('loading').style.display = 'none';
+        // Progress animation
+        const progressWrap = document.getElementById('progressWrap');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        progressWrap.style.display = 'block';
+
+        let prog = 0;
+        const progInterval = setInterval(() => {
+            prog = Math.min(prog + Math.random() * 8, 88);
+            progressFill.style.width = prog + '%';
+            if (prog < 30) progressText.textContent = 'ĐỌC FILE...';
+            else if (prog < 60) progressText.textContent = 'PHÁT HIỆN BIỂN SỐ...';
+            else progressText.textContent = 'NHẬN DIỆN KÝ TỰ...';
+        }, 250);
+
+        const startTime = Date.now();
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+        formData.append('gate', selectedGate);
+
+        try {
+            const response = await fetch('http://127.0.0.1:5000/api/recognize', {
+                method: 'POST',
+                body: formData
+            });
+            const data = await response.json();
+
+            clearInterval(progInterval);
+            progressFill.style.width = '100%';
+            progressText.textContent = 'HOÀN TẤT!';
+            setTimeout(() => { progressWrap.style.display = 'none'; progressFill.style.width = '0%'; }, 1200);
+
+            const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+
+            if (data.success) {
+                renderResults(data, elapsed);
+                showToast(`✓ TÌM THẤY ${data.total_plates} BIỂN SỐ`);
+            } else {
+                showToast('✕ LỖI: ' + (data.error || 'KHÔNG RÕ'));
             }
+        } catch (err) {
+            clearInterval(progInterval);
+            progressWrap.style.display = 'none';
+            showToast('✕ KHÔNG KẾT NỐI ĐƯỢC SERVER FLASK!');
         }
-    </script>
+
+        btn.disabled = false;
+        btn.textContent = '▶ BẮT ĐẦU NHẬN DIỆN';
+    }
+
+    function renderResults(data, elapsed) {
+        const grid = document.getElementById('resultsGrid');
+        const empty = document.getElementById('emptyState');
+        const summaryBar = document.getElementById('summaryBar');
+        const clearBtn = document.getElementById('clearBtn');
+
+        empty.style.display = 'none';
+        clearBtn.style.display = 'block';
+        summaryBar.style.display = 'flex';
+
+        // Update summary
+        const avgConf = data.results.reduce((a, r) => a + r.confidence, 0) / data.results.length;
+        document.getElementById('sumTotal').textContent = data.total_plates;
+        document.getElementById('sumAvg').textContent = (avgConf * 100).toFixed(1) + '%';
+        document.getElementById('sumType').textContent = data.type === 'video' ? 'VIDEO' : 'ẢNH';
+        document.getElementById('sumTime').textContent = elapsed + 'S';
+
+        // Add cards
+        data.results.forEach((r, i) => {
+            resultCount++;
+            const card = document.createElement('div');
+            card.className = 'result-card';
+            card.style.animationDelay = (i * 80) + 'ms';
+
+            const conf = r.confidence;
+            const confPct = (conf * 100).toFixed(2);
+            const confClass = conf >= 0.85 ? 'high' : conf >= 0.7 ? 'mid' : 'low';
+
+            const now = new Date();
+            const timestamp = now.toLocaleTimeString('vi-VN');
+            const gate = selectedGate === 'entry' ? 'CỬA VÀO' : 'CỬA RA';
+
+            card.innerHTML = `
+                <div class="card-img-wrap">
+                    ${r.image_base64
+                        ? `<img src="data:image/jpeg;base64,${r.image_base64}" alt="Biển số ${r.license_plate}">`
+                        : `<div style="color:var(--text-dim);font-family:var(--font-mono);font-size:12px;">[ KHÔNG CÓ ẢNH ]</div>`}
+                    <div class="card-rank"># ${resultCount}</div>
+                </div>
+                <div class="card-body">
+                    <div class="plate-number">${r.license_plate}</div>
+                    <div class="card-meta">
+                        <div class="meta-item">
+                            <span class="meta-label">ĐỘ TIN CẬY</span>
+                            <span class="meta-value ${confClass}">${confPct}%</span>
+                            <div class="conf-bar"><div class="conf-fill" style="width:${confPct}%"></div></div>
+                        </div>
+                        <div class="meta-item">
+                            <span class="meta-label">THỜI ĐIỂM</span>
+                            <span class="meta-value">${timestamp}</span>
+                        </div>
+                        <div class="meta-item">
+                            <span class="meta-label">CỔNG</span>
+                            <span class="meta-value">${gate}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            grid.prepend(card);
+        });
+    }
+
+    function clearResults() {
+        document.getElementById('resultsGrid').innerHTML = '';
+        document.getElementById('emptyState').style.display = 'flex';
+        document.getElementById('clearBtn').style.display = 'none';
+        document.getElementById('summaryBar').style.display = 'none';
+        resultCount = 0;
+        showToast('ĐÃ XÓA TẤT CẢ KẾT QUẢ');
+    }
+
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 3000);
+    }
+</script>
 </body>
 </html>

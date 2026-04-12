@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>AI License Plate Recognition</title>
+    <style>
+        body { font-family: sans-serif; max-width: 900px; margin: 20px auto; text-align: center; background: #f4f4f9; }
+        .container { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        /* Khu vực hiển thị Media */
+        #displayContainer { margin: 20px 0; min-height: 200px; border: 2px dashed #ccc; display: flex; justify-content: center; align-items: center; background: #eee; }
+        img, video { max-width: 100%; max-height: 400px; display: none; border-radius: 5px; }
+        .result-box { margin-top: 20px; padding: 15px; border: 1px solid #ddd; border-radius: 5px; text-align: left; background: #fafafa; }
+        button { background: #007bff; color: white; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        button:hover { background: #0056b3; }
+        .loading { display: none; color: orange; font-weight: bold; margin: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>Hệ thống Nhận diện Biển số xe</h2>
+        <p>Chọn Ảnh hoặc Video để nhận diện</p>
+        
+        <input type="file" id="fileInput" accept="image/*,video/*" onchange="previewMedia()">
+        <br><br>
+
+        <div id="displayContainer">
+            <p id="placeholder">Hình ảnh/Video sẽ hiển thị tại đây</p>
+            <img id="imgPreview">
+            <video id="videoPreview" controls></video>
+        </div>
+
+        <button onclick="uploadFile()">Bắt đầu nhận diện</button>
+        <div id="loading">Đang xử lý AI...</div>
+
+        <div class="result-box">
+            <strong>Kết quả:</strong> <span id="plateText" style="color: blue; font-size: 20px;">Chưa có dữ liệu</span><br>
+            <strong>Độ tin cậy:</strong> <span id="confidenceText">0%</span>
+        </div>
+    </div>
+
+    <script>
+        // Hàm hiển thị trước khi nhấn nút
+        function previewMedia() {
+            const file = document.getElementById('fileInput').files[0];
+            const img = document.getElementById('imgPreview');
+            const video = document.getElementById('videoPreview');
+            const placeholder = document.getElementById('placeholder');
+
+            placeholder.style.display = 'none';
+            img.style.display = 'none';
+            video.style.display = 'none';
+
+            if (file) {
+                const url = URL.createObjectURL(file);
+                if (file.type.startsWith('image/')) {
+                    img.src = url;
+                    img.style.display = 'block';
+                } else if (file.type.startsWith('video/')) {
+                    video.src = url;
+                    video.style.display = 'block';
+                }
+            }
+        }
+
+        async function uploadFile() {
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files[0]) { alert("Hãy chọn file trước!"); return; }
+
+            document.getElementById('loading').style.display = 'block';
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+
+            try {
+                const response = await fetch('http://127.0.0.1:5000/api/recognize', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                document.getElementById('loading').style.display = 'none';
+
+                if (data.success) {
+                    document.getElementById('plateText').innerText = data.license_plate;
+                    // Chỉnh lại hiển thị % cho đẹp
+                    let conf = data.confidence > 1 ? data.confidence / 100 : data.confidence;
+                    document.getElementById('confidenceText').innerText = (conf * 100).toFixed(2) + "%";
+                } else {
+                    alert("Lỗi: " + data.error);
+                }
+            } catch (error) {
+                alert("Không kết nối được Server Flask!");
+                document.getElementById('loading').style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
